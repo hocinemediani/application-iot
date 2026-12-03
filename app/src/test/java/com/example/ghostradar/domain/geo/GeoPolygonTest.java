@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -164,6 +165,68 @@ public class GeoPolygonTest {
                 () -> new GeoPolygon(square(), 3, Double.NaN, EARTH_RADIUS_M));
         assertThrows(IllegalArgumentException.class,
                 () -> new GeoPolygon(square(), 3, -1.0, EARTH_RADIUS_M));
+    }
+
+    @Test
+    public void hasDuplicateVerticesDetectsClosePairs() {
+        assertFalse(GeoPolygon.hasDuplicateVertices(
+                square(), MIN_VERTEX_DISTANCE_M, EARTH_RADIUS_M));
+
+        double almostZeroLon = 0.4 / (EARTH_RADIUS_M * Math.PI / 180.0);
+        List<LatLon> duplicate = Arrays.asList(
+                new LatLon(0.0, 0.0),
+                new LatLon(0.0, almostZeroLon),
+                new LatLon(1.0, almostZeroLon),
+                new LatLon(1.0, 0.0)
+        );
+
+        assertTrue(GeoPolygon.hasDuplicateVertices(
+                duplicate, MIN_VERTEX_DISTANCE_M, EARTH_RADIUS_M));
+    }
+
+    @Test
+    public void hasSelfIntersectionDetectsBowtie() {
+        assertFalse(GeoPolygon.hasSelfIntersection(square()));
+
+        List<LatLon> bowtie = Arrays.asList(
+                new LatLon(0.0, 0.0),
+                new LatLon(1.0, 1.0),
+                new LatLon(0.0, 1.0),
+                new LatLon(1.0, 0.0)
+        );
+
+        assertTrue(GeoPolygon.hasSelfIntersection(bowtie));
+    }
+
+    @Test
+    public void isDegenerateDetectsCollinearVertices() {
+        assertFalse(GeoPolygon.isDegenerate(square()));
+
+        List<LatLon> collinear = Arrays.asList(
+                new LatLon(0.0, 0.0),
+                new LatLon(0.0, 1.0),
+                new LatLon(0.0, 2.0)
+        );
+
+        assertTrue(GeoPolygon.isDegenerate(collinear));
+        assertTrue(GeoPolygon.isDegenerate(Collections.emptyList()));
+    }
+
+    @Test
+    public void validationPredicatesRejectNullAndInvalidThresholds() {
+        assertThrows(IllegalArgumentException.class,
+                () -> GeoPolygon.hasDuplicateVertices(
+                        null, MIN_VERTEX_DISTANCE_M, EARTH_RADIUS_M));
+        assertThrows(IllegalArgumentException.class,
+                () -> GeoPolygon.hasDuplicateVertices(
+                        square(), Double.NaN, EARTH_RADIUS_M));
+        assertThrows(IllegalArgumentException.class,
+                () -> GeoPolygon.hasSelfIntersection(null));
+        assertThrows(IllegalArgumentException.class,
+                () -> GeoPolygon.hasSelfIntersection(
+                        Arrays.asList(new LatLon(0.0, 0.0), null, new LatLon(1.0, 1.0))));
+        assertThrows(IllegalArgumentException.class,
+                () -> GeoPolygon.isDegenerate(null));
     }
 
     private static GeoPolygon polygon(List<LatLon> vertices) {

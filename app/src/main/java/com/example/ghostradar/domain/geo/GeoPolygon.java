@@ -65,6 +65,64 @@ public final class GeoPolygon {
         return earthRadiusM;
     }
 
+    /**
+     * Indique si deux sommets sont séparés par moins de
+     * {@code minVertexDistanceM}.
+     *
+     * <p>Prédicat partagé avec l'édition cartographique, qui doit rejeter une
+     * modification avant de reconstruire le polygone.</p>
+     *
+     * @throws IllegalArgumentException si la liste, un sommet ou un seuil est
+     *         invalide
+     */
+    public static boolean hasDuplicateVertices(List<LatLon> vertices,
+                                               double minVertexDistanceM,
+                                               double earthRadiusM) {
+        requireVertices(vertices);
+        Validation.requirePositiveFinite("minVertexDistanceM", minVertexDistanceM);
+        Validation.requirePositiveFinite("earthRadiusM", earthRadiusM);
+        return findDuplicatePair(vertices, minVertexDistanceM, earthRadiusM) != null;
+    }
+
+    /**
+     * Indique si deux arêtes non adjacentes se croisent ou se touchent.
+     *
+     * @throws IllegalArgumentException si la liste ou un sommet est nul
+     */
+    public static boolean hasSelfIntersection(List<LatLon> vertices) {
+        requireVertices(vertices);
+        return findSelfIntersection(vertices) != null;
+    }
+
+    /**
+     * Indique si tous les sommets sont alignés, donc si l'aire est nulle.
+     *
+     * <p>Une liste de moins de trois sommets est considérée comme dégénérée.</p>
+     *
+     * @throws IllegalArgumentException si la liste ou un sommet est nul
+     */
+    public static boolean isDegenerate(List<LatLon> vertices) {
+        requireVertices(vertices);
+        if (vertices.size() < 3) {
+            return true;
+        }
+        LatLon a = vertices.get(0);
+        LatLon b = vertices.get(1);
+        for (int i = 2; i < vertices.size(); i++) {
+            if (Math.abs(orientation(a, b, vertices.get(i))) > ORIENTATION_EPSILON) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void requireVertices(List<LatLon> vertices) {
+        Validation.requireNonNull("vertices", vertices);
+        for (LatLon vertex : vertices) {
+            Validation.requireNonNull("vertex", vertex);
+        }
+    }
+
     public boolean contains(LatLon point) {
         Validation.requireNonNull("point", point);
         return GeoMath.pointInPolygon(point, vertices);
@@ -138,19 +196,37 @@ public final class GeoPolygon {
     private static void validateNoDuplicateVertices(List<LatLon> vertices,
                                                     double minVertexDistanceM,
                                                     double earthRadiusM) {
+        int[] pair = findDuplicatePair(vertices, minVertexDistanceM, earthRadiusM);
+        if (pair != null) {
+            throw new IllegalArgumentException("Vertices " + pair[0] + " and " + pair[1]
+                    + " are closer than " + minVertexDistanceM + " m");
+        }
+    }
+
+    private static int[] findDuplicatePair(List<LatLon> vertices,
+                                           double minVertexDistanceM,
+                                           double earthRadiusM) {
         for (int i = 0; i < vertices.size(); i++) {
             for (int j = i + 1; j < vertices.size(); j++) {
                 double distance = GeoMath.haversineDistanceMeters(
                         vertices.get(i), vertices.get(j), earthRadiusM);
                 if (distance < minVertexDistanceM) {
-                    throw new IllegalArgumentException("Vertices " + i + " and " + j
-                            + " are closer than " + minVertexDistanceM + " m");
+                    return new int[]{i, j};
                 }
             }
         }
+        return null;
     }
 
     private static void validateNoSelfIntersection(List<LatLon> vertices) {
+        int[] edges = findSelfIntersection(vertices);
+        if (edges != null) {
+            throw new IllegalArgumentException("Polygon edges " + edges[0] + " and " + edges[1]
+                    + " intersect");
+        }
+    }
+
+    private static int[] findSelfIntersection(List<LatLon> vertices) {
         int vertexCount = vertices.size();
 
         for (int i = 0; i < vertexCount; i++) {
@@ -162,11 +238,11 @@ public final class GeoPolygon {
                 }
                 if (segmentsIntersect(vertices.get(i), vertices.get(iNext),
                         vertices.get(j), vertices.get(jNext))) {
-                    throw new IllegalArgumentException("Polygon edges " + i + " and " + j
-                            + " intersect");
+                    return new int[]{i, j};
                 }
             }
         }
+        return null;
     }
 
     /**

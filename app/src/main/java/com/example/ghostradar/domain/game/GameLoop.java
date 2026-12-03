@@ -13,6 +13,10 @@ import com.example.ghostradar.domain.sensors.SensorFrame;
  * <p>La pause lifecycle est déléguée à {@link GameSession#pauseForLifecycle()}
  * et {@link GameSession#resumeFromLifecycle()} : la boucle ne calcule pas
  * elle-même de temps de jeu.</p>
+ *
+ * <p>Deux modes de construction coexistent : sans monde (la boucle se limite
+ * à avancer la session) et avec un {@link GameWorld} (le flux complet
+ * exploration → spawn → poursuite → capture est délégué au monde).</p>
  */
 public final class GameLoop {
 
@@ -27,11 +31,36 @@ public final class GameLoop {
     private final GameSession session;
     private final GameInput input;
     private final Listener listener;
+    private final GameWorld world;
 
     private SensorFrame latestFrame = SensorFrame.EMPTY;
     private GameState lastState;
 
     public GameLoop(GameSession session, GameInput input, Listener listener) {
+        this(session, input, listener, null);
+    }
+
+    /**
+     * Construit une boucle qui délègue le flux exploration/spawn/poursuite/
+     * capture à un {@link GameWorld}.
+     *
+     * <p>La session utilisée est celle du monde : la boucle ne l'avance pas
+     * une seconde fois, c'est {@link GameWorld#onFrame(SensorFrame)} qui
+     * appelle {@link GameSession#update()}.</p>
+     */
+    public GameLoop(GameWorld world, GameInput input, Listener listener) {
+        this(worldSession(world), input, listener, world);
+    }
+
+    private static GameSession worldSession(GameWorld world) {
+        if (world == null) {
+            throw new IllegalArgumentException("world must not be null");
+        }
+        return world.getSession();
+    }
+
+    private GameLoop(GameSession session, GameInput input, Listener listener,
+                     GameWorld world) {
         if (session == null) {
             throw new IllegalArgumentException("session must not be null");
         }
@@ -44,6 +73,7 @@ public final class GameLoop {
         this.session = session;
         this.input = input;
         this.listener = listener;
+        this.world = world;
         this.lastState = session.getState();
     }
 
@@ -57,7 +87,11 @@ public final class GameLoop {
             throw new IllegalArgumentException("frame must not be null");
         }
         latestFrame = frame;
-        session.update();
+        if (world != null) {
+            world.onFrame(frame);
+        } else {
+            session.update();
+        }
         GameState current = session.getState();
         if (current != lastState) {
             GameState previous = lastState;

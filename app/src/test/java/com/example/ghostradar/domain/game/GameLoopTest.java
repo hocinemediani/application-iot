@@ -1,12 +1,19 @@
 package com.example.ghostradar.domain.game;
 
 import com.example.ghostradar.domain.config.GameConfig;
+import com.example.ghostradar.domain.geo.GeoPolygon;
+import com.example.ghostradar.domain.geo.HauntedZone;
+import com.example.ghostradar.domain.geo.LatLon;
+import com.example.ghostradar.domain.geo.PlayArea;
+import com.example.ghostradar.domain.sensors.GpsSample;
 import com.example.ghostradar.domain.sensors.NoiseSample;
 import com.example.ghostradar.domain.sensors.SensorFrame;
 
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -28,7 +35,7 @@ public class GameLoopTest {
         RecordingListener listener = new RecordingListener();
 
         assertThrows(IllegalArgumentException.class,
-                () -> new GameLoop(null, input, listener));
+                () -> new GameLoop((GameSession) null, input, listener));
         assertThrows(IllegalArgumentException.class,
                 () -> new GameLoop(session, null, listener));
         assertThrows(IllegalArgumentException.class,
@@ -68,6 +75,30 @@ public class GameLoopTest {
         assertEquals(3, listener.events.size());
         assertEquals(GameState.SCREAMER, listener.events.get(2)[0]);
         assertEquals(GameState.CAPTURE, listener.events.get(2)[1]);
+    }
+
+    @Test
+    public void worldConstructorSpawnsThroughFramesAndNotifiesTransition() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameSession session = new GameSession(config, clock, random);
+        GameWorld world = new GameWorld(config, session,
+                new PlayArea(square(-0.01, -0.01, 0.01, 0.01),
+                        Collections.emptyList(), 6_371_000.0),
+                Collections.singletonList(HauntedZone.circle(
+                        new LatLon(0.0, 0.0), 100.0, 6_371_000.0)),
+                random, () -> false, 10);
+        RecordingListener listener = new RecordingListener();
+        GameLoop loop = new GameLoop(world, new GameInput(), listener);
+
+        loop.onFrame(frameAt(new LatLon(0.0, 0.0)));
+
+        assertEquals(1, listener.events.size());
+        assertEquals(GameState.EXPLORATION, listener.events.get(0)[0]);
+        assertEquals(GameState.TRACKING, listener.events.get(0)[1]);
+        assertTrue(world.getGhost().isPresent());
+        assertEquals(GameState.TRACKING, loop.getSnapshot().getState());
     }
 
     @Test
@@ -143,6 +174,20 @@ public class GameLoopTest {
                 null, null, new NoiseSample(0.5, 20.0, 1L), null);
         loop.onFrame(frame);
         assertSame(frame, loop.getLatestFrame());
+    }
+
+    private static SensorFrame frameAt(LatLon position) {
+        return new SensorFrame(new GpsSample(position, 1.0, 0L), null, null, null);
+    }
+
+    private static GeoPolygon square(double minLat, double minLon,
+                                     double maxLat, double maxLon) {
+        return new GeoPolygon(Arrays.asList(
+                new LatLon(minLat, minLon),
+                new LatLon(minLat, maxLon),
+                new LatLon(maxLat, maxLon),
+                new LatLon(maxLat, minLon)),
+                3, 0.5, 6_371_000.0);
     }
 
     private static GameLoop newLoop(GameSession session, RecordingListener listener) {
