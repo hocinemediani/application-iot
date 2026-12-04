@@ -167,6 +167,31 @@ public class EctoplasmMineTest {
     }
 
     @Test
+    public void activeMinesAreVisibleWithoutGhostContext() {
+        EctoplasmMine mines = new EctoplasmMine(GameConfig.defaults(), playArea());
+        assertTrue(mines.place(PLAYER));
+        assertTrue(mines.place(destination(6.0)));
+
+        List<EctoplasmMine.PlacedMine> visible = mines.getVisibleMines();
+        assertEquals(2, visible.size());
+        assertEquals(PLAYER, visible.get(0).getPosition());
+        assertEquals(destination(6.0), visible.get(1).getPosition());
+        assertFalse(visible.get(0).isTriggered());
+        assertFalse(visible.get(1).isTriggered());
+    }
+
+    @Test
+    public void visibilityWithoutGhostContextRespectsConfig() {
+        GameConfig config = new GameConfig.Builder()
+                .setMineVisibleOnMap(false)
+                .build();
+        EctoplasmMine mines = new EctoplasmMine(config, playArea());
+        assertTrue(mines.place(PLAYER));
+
+        assertEquals(0, mines.getVisibleMines().size());
+    }
+
+    @Test
     public void visibilityRespectsConfig() {
         GameConfig config = new GameConfig.Builder()
                 .setMineVisibleOnMap(false)

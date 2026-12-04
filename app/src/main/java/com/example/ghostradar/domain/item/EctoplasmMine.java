@@ -153,6 +153,19 @@ public final class EctoplasmMine {
     }
 
     /**
+     * Mines à afficher sur la carte en l'absence de fantôme actif : toutes
+     * les mines actives (non déclenchées).
+     *
+     * @return liste non modifiable, vide si {@code MINE_VISIBLE_ON_MAP = false}
+     */
+    public List<PlacedMine> getVisibleMines() {
+        if (!config.isMineVisibleOnMap()) {
+            return Collections.emptyList();
+        }
+        return Collections.unmodifiableList(activeMines());
+    }
+
+    /**
      * Mines à afficher sur la carte : toutes les mines actives (non
      * déclenchées), plus la mine qui a provoqué le stun en cours tant qu'il
      * dure. Les mines déclenchées lors d'un stun précédent ne réapparaissent
@@ -173,12 +186,18 @@ public final class EctoplasmMine {
         if (stunningMine != null) {
             visible.add(stunningMine);
         }
+        visible.addAll(activeMines());
+        return Collections.unmodifiableList(visible);
+    }
+
+    private List<PlacedMine> activeMines() {
+        List<PlacedMine> active = new ArrayList<>();
         for (PlacedMine mine : mines) {
             if (!mine.isTriggered()) {
-                visible.add(mine);
+                active.add(mine);
             }
         }
-        return Collections.unmodifiableList(visible);
+        return active;
     }
 
     /**

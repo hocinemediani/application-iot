@@ -171,6 +171,16 @@ public final class CaptureController {
         return elapsedS;
     }
 
+    /** Temps de verrouillage requis, figé au démarrage du combat. */
+    public double getRequiredSeconds() {
+        return requiredSeconds;
+    }
+
+    /** Tolérance angulaire, figée au démarrage du combat. */
+    public double getAngleToleranceDeg() {
+        return angleToleranceDeg;
+    }
+
     public LatLon getAnchoredPosition() {
         return anchoredPosition;
     }

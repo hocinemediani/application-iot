@@ -565,6 +565,155 @@ public class GameWorldTest {
         assertFalse(world.getGhost().isPresent());
     }
 
+    @Test
+    public void placeMineRequiresPlayablePositionAndRejectsNull() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameWorld world = newWorld(config, new GameSession(config, clock, random),
+                random, () -> false);
+
+        assertThrows(IllegalArgumentException.class, () -> world.placeMine(null));
+        assertFalse(world.placeMine(new LatLon(0.02, 0.02)));
+        assertEquals(0, world.getActiveMineCount());
+
+        assertTrue(world.placeMine(PLAYER));
+        assertEquals(1, world.getActiveMineCount());
+    }
+
+    @Test
+    public void placeMineEnforcesMinimumDistanceAndMaximum() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameWorld world = newWorld(config, new GameSession(config, clock, random),
+                random, () -> false);
+
+        assertTrue(world.placeMine(PLAYER));
+        assertFalse(world.placeMine(destination(90.0, 4.9)));
+        assertTrue(world.placeMine(destination(90.0, 5.1)));
+        assertTrue(world.placeMine(destination(90.0, 12.0)));
+        assertEquals(3, world.getActiveMineCount());
+        assertFalse(world.placeMine(destination(90.0, 18.0)));
+        assertEquals(3, world.getActiveMineCount());
+    }
+
+    @Test
+    public void placeMineAllowedDuringTracking() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameWorld world = newWorld(config, new GameSession(config, clock, random),
+                random, () -> false);
+
+        world.onFrame(frameAt(PLAYER));
+        assertEquals(GameState.TRACKING, world.getSession().getState());
+
+        assertTrue(world.placeMine(PLAYER));
+        assertEquals(1, world.getActiveMineCount());
+    }
+
+    @Test
+    public void mineTriggersAndStunsGhostDuringTracking() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameSession session = new GameSession(config, clock, random);
+        GameWorld world = newWorld(config, session, random, () -> false);
+        LatLon minePosition = destination(0.0, 20.0);
+
+        assertTrue(world.placeMine(minePosition));
+        assertTrue(world.spawnAdmin(minePosition));
+        Ghost ghost = world.getGhost().get();
+
+        world.onFrame(frameAt(PLAYER));
+
+        assertTrue(ghost.isStunned());
+        assertEquals(config.getMineStunDurationS(), ghost.getStunRemainingS(), 0.0);
+        assertEquals(0, world.getActiveMineCount());
+        assertEquals(GameState.TRACKING, session.getState());
+    }
+
+    @Test
+    public void captureRemainsPossibleAfterMineStun() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = new GameConfig.Builder().setScreamerEnabled(false).build();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameSession session = new GameSession(config, clock, random);
+        GameWorld world = newWorld(config, session, random, () -> false);
+        LatLon minePosition = destination(0.0, 10.0);
+
+        assertTrue(world.placeMine(minePosition));
+        assertTrue(world.spawnAdmin(minePosition));
+        Ghost ghost = world.getGhost().get();
+        world.onFrame(frameAt(PLAYER));
+        assertTrue(ghost.isStunned());
+
+        world.onFrame(frameAt(destination(0.0, 9.0)));
+
+        assertEquals(GameState.CAPTURE, session.getState());
+        assertTrue(ghost.isStunned());
+    }
+
+    @Test
+    public void exposesActiveMinesWithoutGhostForMap() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameWorld world = newWorld(config, new GameSession(config, clock, random),
+                random, () -> false);
+
+        assertTrue(world.placeMine(PLAYER));
+
+        assertEquals(1, world.getVisibleMines().size());
+        assertEquals(PLAYER, world.getVisibleMines().get(0).getPosition());
+        assertFalse(world.getVisibleMines().get(0).isTriggered());
+        assertFalse(world.getActiveStun().isPresent());
+    }
+
+    @Test
+    public void exposesStunningMineAndRemainingTimeForMap() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameSession session = new GameSession(config, clock, random);
+        GameWorld world = newWorld(config, session, random, () -> false);
+        LatLon minePosition = destination(0.0, 20.0);
+
+        assertTrue(world.placeMine(minePosition));
+        assertTrue(world.spawnAdmin(minePosition));
+        world.onFrame(frameAt(PLAYER));
+
+        assertEquals(1, world.getVisibleMines().size());
+        assertTrue(world.getVisibleMines().get(0).isTriggered());
+        assertTrue(world.getActiveStun().isPresent());
+        assertEquals(minePosition, world.getActiveStun().get().getMine().getPosition());
+        assertEquals(config.getMineStunDurationS(),
+                world.getActiveStun().get().getRemainingS(), 0.0);
+
+        world.getGhost().get().advanceStun(config.getMineStunDurationS());
+
+        assertFalse(world.getActiveStun().isPresent());
+        assertTrue(world.getVisibleMines().isEmpty());
+    }
+
+    @Test
+    public void placeMineRejectedDuringCapture() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = new GameConfig.Builder().setScreamerEnabled(false).build();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameSession session = new GameSession(config, clock, random);
+        GameWorld world = newWorld(config, session, random, () -> false);
+        triggerCapture(world);
+
+        assertFalse(world.placeMine(PLAYER));
+        assertEquals(0, world.getActiveMineCount());
+    }
+
+    private static LatLon destination(double bearingDeg, double distanceM) {
+        return GeoMath.destination(PLAYER, bearingDeg, distanceM, EARTH_RADIUS_M);
+    }
+
     private static void triggerCapture(GameWorld world) {
         world.onFrame(frameAt(PLAYER));
         LatLon nearGhost = GeoMath.destination(PLAYER, 0.0, 14.0, EARTH_RADIUS_M);

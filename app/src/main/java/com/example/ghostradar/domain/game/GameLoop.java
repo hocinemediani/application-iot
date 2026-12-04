@@ -112,6 +112,14 @@ public final class GameLoop {
         return session;
     }
 
+    /**
+     * @return monde injecté, ou {@code null} pour une boucle limitée à la
+     *         session
+     */
+    public GameWorld getWorld() {
+        return world;
+    }
+
     public GameInput getInput() {
         return input;
     }

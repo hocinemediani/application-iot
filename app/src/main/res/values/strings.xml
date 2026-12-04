@@ -1,3 +1,16 @@
 <resources>
     <string name="app_name">Ghost Radar</string>
+    <string name="screamer_alert">ANOMALIE DÉTECTÉE</string>
+    <string name="capture_title">CAPTURE</string>
+    <string name="capture_beam_hold">MAINTENIR LE FAISCEAU</string>
+    <string name="capture_locked">VERROUILLÉ</string>
+    <string name="capture_unlocked">HORS VERROU</string>
+    <string name="capture_no_tilt">CAPTEUR INDISPONIBLE</string>
+    <string name="capture_beam_inactive">FAISCEAU INACTIF</string>
+    <string name="capture_progress">%1$.1f / %2$.1f s</string>
+    <string name="capture_remaining">TEMPS RESTANT %1$.1f s</string>
+    <string name="map_button">CARTE</string>
+    <string name="map_close">FERMER</string>
+    <string name="map_empty">AUCUNE ZONE CARTOGRAPHIÉE</string>
+    <string name="mine_stun_alert">MINE DÉCLENCHÉE — %1$s</string>
 </resources>

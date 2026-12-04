@@ -8,6 +8,7 @@ import com.example.ghostradar.domain.geo.GeoMath;
 import com.example.ghostradar.domain.geo.HauntedZone;
 import com.example.ghostradar.domain.geo.LatLon;
 import com.example.ghostradar.domain.geo.PlayArea;
+import com.example.ghostradar.domain.item.EctoplasmMine;
 import com.example.ghostradar.domain.sensors.SensorFrame;
 
 import java.util.ArrayList;
@@ -65,6 +66,7 @@ public final class GameWorld {
     private final List<HauntedZone> zones;
     private final GhostSpawner spawner;
     private final GhostMovement movement;
+    private final EctoplasmMine mines;
     private final BooleanSupplier noiseAlert;
     private final int spawnMaxAttempts;
     private final double tickSeconds;
@@ -139,6 +141,7 @@ public final class GameWorld {
         this.zones = copy;
         this.spawner = new GhostSpawner(config, playArea, random);
         this.movement = new GhostMovement(config, playArea);
+        this.mines = new EctoplasmMine(config, playArea);
         this.noiseAlert = noiseAlert;
         this.spawnMaxAttempts = spawnMaxAttempts;
         this.tickSeconds = config.getTickMs() / MILLIS_PER_SECOND;
@@ -270,6 +273,61 @@ public final class GameWorld {
     }
 
     /**
+     * Pose une mine à ectoplasme à la position GPS du joueur.
+     *
+     * <p>La phase {@link GameState#CAPTURE} interdit les gadgets via
+     * {@link CaptureRules#canUseGadget}. La consommation d'une unité
+     * d'inventaire reste à la charge de l'appelant, conformément à la
+     * décision sur {@code Inventory} : cette méthode ne fait que valider et
+     * poser la mine.</p>
+     *
+     * @param playerPosition position GPS courante du joueur
+     * @return {@code false} si la phase interdit les gadgets, si la position
+     *         est hors zone jouable, trop proche d'une mine active ou si le
+     *         maximum de mines actives est atteint
+     * @throws IllegalArgumentException si {@code playerPosition} est nul
+     */
+    public boolean placeMine(LatLon playerPosition) {
+        if (playerPosition == null) {
+            throw new IllegalArgumentException("playerPosition must not be null");
+        }
+        if (!CaptureRules.canUseGadget(config, session.getState())) {
+            return false;
+        }
+        return mines.place(playerPosition);
+    }
+
+    /** Nombre de mines encore actives (non déclenchées). */
+    public int getActiveMineCount() {
+        return mines.getActiveCount();
+    }
+
+    /**
+     * Mines à afficher sur la carte : les mines actives, plus la mine qui a
+     * provoqué le stun en cours tant qu'il dure.
+     *
+     * @return liste non modifiable, vide si {@code MINE_VISIBLE_ON_MAP = false}
+     */
+    public List<EctoplasmMine.PlacedMine> getVisibleMines() {
+        if (ghost == null) {
+            return mines.getVisibleMines();
+        }
+        return mines.getVisibleMines(ghost);
+    }
+
+    /**
+     * Mine à l'origine du stun en cours et temps restant, pour l'alerte UI.
+     *
+     * @return vide sans fantôme ou si le stun ne provient pas d'une mine
+     */
+    public Optional<EctoplasmMine.ActiveStun> getActiveStun() {
+        if (ghost == null) {
+            return Optional.empty();
+        }
+        return mines.getActiveStun(ghost);
+    }
+
+    /**
      * Termine la capture avec succès et retire le fantôme.
      *
      * @return {@code false} si la session n'est pas en {@link GameState#CAPTURE}
@@ -336,6 +394,9 @@ public final class GameWorld {
                 config, session.getState(), noiseAlert.getAsBoolean());
         movement.update(ghost, playerPosition, tickSeconds,
                 effectiveNoiseAlert, false);
+        // Les mines testent la position atteinte à ce tick ; un stun éventuel
+        // n'empêche pas la capture, évaluée juste après.
+        mines.update(ghost);
 
         double distanceM = GeoMath.haversineDistanceMeters(
                 playerPosition, ghost.getPosition(), config.getEarthRadiusM());

@@ -18,6 +18,7 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -99,6 +100,23 @@ public class GameLoopTest {
         assertEquals(GameState.TRACKING, listener.events.get(0)[1]);
         assertTrue(world.getGhost().isPresent());
         assertEquals(GameState.TRACKING, loop.getSnapshot().getState());
+    }
+
+    @Test
+    public void exposesInjectedWorldOrNull() {
+        GameLoop sessionLoop = newLoop(newSession(new FakeClock()), new RecordingListener());
+        assertNull(sessionLoop.getWorld());
+
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameSession session = new GameSession(config, new FakeClock(), random);
+        GameWorld world = new GameWorld(config, session,
+                new PlayArea(square(-0.01, -0.01, 0.01, 0.01),
+                        Collections.emptyList(), 6_371_000.0),
+                Collections.emptyList(), random, () -> false, 10);
+        GameLoop worldLoop = new GameLoop(world, new GameInput(), new RecordingListener());
+
+        assertSame(world, worldLoop.getWorld());
     }
 
     @Test

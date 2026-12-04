@@ -62,6 +62,8 @@ public class CaptureControllerTest {
         assertEquals(anchored, ghost.getPosition());
         assertEquals(0.0, controller.getProgressS(), 0.0);
         assertEquals(0.0, controller.getElapsedS(), 0.0);
+        assertEquals(REQUIRED_SECONDS, controller.getRequiredSeconds(), 0.0);
+        assertEquals(ANGLE_TOLERANCE_DEG, controller.getAngleToleranceDeg(), 0.0);
     }
 
     @Test
@@ -187,6 +189,8 @@ public class CaptureControllerTest {
         BeamProfile beam = maxedBeam(GameConfig.defaults());
         CaptureController controller = new CaptureController(GameConfig.defaults(), beam);
         assertTrue(controller.start(PLAYER, ghostAt(3.0)));
+        assertEquals(3.0, controller.getRequiredSeconds(), 0.0);
+        assertEquals(16.0, controller.getAngleToleranceDeg(), 0.0);
 
         feed(controller, 0.0, true, 2.9);
         assertEquals(CaptureStatus.IN_PROGRESS, controller.getStatus());

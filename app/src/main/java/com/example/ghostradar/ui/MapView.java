@@ -26,8 +26,10 @@ import java.util.List;
  *
  * <p>La projection ENU et le cadrage sont délégués à {@link MapProjection} et
  * {@link MapTransform}. La carte est statique, orientée nord en haut et
- * ajustée au polygone extérieur. Le branchement à {@code MainActivity} attend
- * le mode cartographie, qui fournira une {@code PlayArea} réelle.</p>
+ * ajustée au polygone extérieur. La mine déclenchée qui a provoqué le stun en
+ * cours est entourée d'un halo orange. Le branchement à {@code MainActivity}
+ * est effectué ; tant qu'aucune {@code PlayArea} réelle n'est disponible,
+ * l'overlay affiche son état vide.</p>
  */
 public final class MapView extends View {
 
@@ -41,6 +43,7 @@ public final class MapView extends View {
     private final Paint playerOutlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mineFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mineStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mineHaloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
 
     private PlayArea playArea;
@@ -67,6 +70,8 @@ public final class MapView extends View {
         configureFill(mineFillPaint, MapStyle.MINE_FILL_ARGB);
         configureStroke(mineStrokePaint, MapStyle.MINE_STROKE_ARGB,
                 MapStyle.MINE_STROKE_DP);
+        configureStroke(mineHaloPaint, MapStyle.MINE_STUN_HALO_ARGB,
+                MapStyle.MINE_STUN_HALO_STROKE_DP);
         setWillNotDraw(false);
     }
 
@@ -247,6 +252,10 @@ public final class MapView extends View {
         MapProjection.MapPoint point = projection.project(mine.getPosition());
         float x = currentTransform.toScreenX(point.getXM());
         float y = currentTransform.toScreenY(point.getYM());
+        if (mine.isTriggered()) {
+            canvas.drawCircle(x, y,
+                    dpToPx(MapStyle.MINE_STUN_HALO_RADIUS_DP), mineHaloPaint);
+        }
         float radius = dpToPx(MapStyle.MINE_RADIUS_DP);
         canvas.drawCircle(x, y, radius, mineFillPaint);
         canvas.drawCircle(x, y, radius, mineStrokePaint);

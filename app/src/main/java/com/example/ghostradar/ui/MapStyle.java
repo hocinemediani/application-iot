@@ -17,6 +17,8 @@ public final class MapStyle {
     public static final int HEADING_ARROW_HEAD_DP = 6;
     public static final int MINE_RADIUS_DP = 4;
     public static final int MINE_STROKE_DP = 1;
+    public static final int MINE_STUN_HALO_RADIUS_DP = 14;
+    public static final int MINE_STUN_HALO_STROKE_DP = 2;
 
     public static final int BACKGROUND_ARGB = 0xCC000000;
     public static final int OUTER_FILL_ARGB = 0x1100FFCC;
@@ -29,6 +31,7 @@ public final class MapStyle {
     public static final int PLAYER_STROKE_ARGB = 0xFFFFFFFF;
     public static final int MINE_FILL_ARGB = 0xFFFF3333;
     public static final int MINE_STROKE_ARGB = 0xFFFFFFFF;
+    public static final int MINE_STUN_HALO_ARGB = 0xFFFFAA33;
 
     private MapStyle() {
     }
