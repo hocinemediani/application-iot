@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
@@ -133,6 +134,30 @@ public class MapProjectionTest {
                 () -> projection.unproject(Double.NaN, 0.0));
         assertThrows(IllegalArgumentException.class,
                 () -> projection.unproject(0.0, Double.POSITIVE_INFINITY));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new MapProjection(null, EARTH_RADIUS_M));
+        assertThrows(IllegalArgumentException.class,
+                () -> new MapProjection(Collections.emptyList(), EARTH_RADIUS_M));
+        assertThrows(IllegalArgumentException.class,
+                () -> new MapProjection(Arrays.asList(ORIGIN, null), EARTH_RADIUS_M));
+        assertThrows(IllegalArgumentException.class,
+                () -> new MapProjection(Collections.singletonList(ORIGIN), 0.0));
+    }
+
+    @Test
+    public void pointsConstructorUsesBoundingBoxCenter() {
+        List<LatLon> points = Arrays.asList(
+                new LatLon(-0.001, -0.002),
+                new LatLon(0.003, 0.004));
+
+        MapProjection projection = new MapProjection(points, EARTH_RADIUS_M);
+
+        assertEquals(0.001, projection.getOrigin().getLatitude(), 1e-12);
+        assertEquals(0.001, projection.getOrigin().getLongitude(), 1e-12);
+        MapProjection.MapPoint origin = projection.project(projection.getOrigin());
+        assertEquals(0.0, origin.getXM(), 1e-9);
+        assertEquals(0.0, origin.getYM(), 1e-9);
     }
 
     private static PlayArea playArea(double earthRadiusM) {

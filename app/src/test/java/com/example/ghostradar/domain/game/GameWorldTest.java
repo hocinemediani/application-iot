@@ -710,6 +710,184 @@ public class GameWorldTest {
         assertEquals(0, world.getActiveMineCount());
     }
 
+    @Test
+    public void activateLureWithoutGhostIsRejected() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameWorld world = newWorld(config, new GameSession(config, clock, random),
+                random, () -> false);
+
+        assertFalse(world.activateLure());
+        assertFalse(world.isLureActive());
+        assertEquals(0.0, world.getLureRemainingS(), 0.0);
+    }
+
+    @Test
+    public void activateLureRejectedWhileGhostIsStunned() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameWorld world = newWorld(config, new GameSession(config, clock, random),
+                random, () -> false);
+        assertTrue(world.spawnAdmin(destination(0.0, 40.0)));
+        world.getGhost().get().stun(10.0);
+
+        assertFalse(world.activateLure());
+        assertFalse(world.isLureActive());
+        assertEquals(0.0, world.getLureRemainingS(), 0.0);
+    }
+
+    @Test
+    public void activateLureRejectedDuringCapture() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = new GameConfig.Builder()
+                .setScreamerEnabled(false)
+                .build();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameSession session = new GameSession(config, clock, random);
+        GameWorld world = newWorld(config, session, random, () -> false);
+        triggerCapture(world);
+
+        assertFalse(world.activateLure());
+        assertFalse(world.isLureActive());
+    }
+
+    @Test
+    public void activateLureWhileAlreadyActiveIsRejected() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameWorld world = newWorld(config, new GameSession(config, clock, random),
+                random, () -> false);
+        assertTrue(world.spawnAdmin(destination(0.0, 40.0)));
+
+        assertTrue(world.activateLure());
+        assertFalse(world.activateLure());
+
+        assertTrue(world.isLureActive());
+        assertEquals(config.getLureDurationS(), world.getLureRemainingS(), 0.0);
+    }
+
+    @Test
+    public void activeLurePullsGhostTowardPlayerDespiteNoise() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameWorld world = newWorld(config, new GameSession(config, clock, random),
+                random, () -> true);
+        assertTrue(world.spawnAdmin(destination(0.0, 40.0)));
+        Ghost ghost = world.getGhost().get();
+
+        assertTrue(world.activateLure());
+        assertTrue(world.isLureActive());
+        assertEquals(config.getLureDurationS(), world.getLureRemainingS(), 0.0);
+
+        world.onFrame(frameAt(PLAYER));
+
+        assertEquals(40.0 - config.getLureSpeedMps() * 0.1,
+                distance(PLAYER, ghost.getPosition()), 0.02);
+        assertTrue(world.isLureActive());
+        assertEquals(config.getLureDurationS() - 0.1,
+                world.getLureRemainingS(), 1e-9);
+    }
+
+    @Test
+    public void lureExpiresAfterConfiguredDuration() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameWorld world = newWorld(config, new GameSession(config, clock, random),
+                random, () -> false);
+        assertTrue(world.spawnAdmin(destination(0.0, 40.0)));
+        Ghost ghost = world.getGhost().get();
+        assertTrue(world.activateLure());
+
+        for (int tick = 0; tick < 79; tick++) {
+            world.onFrame(frameAt(PLAYER));
+        }
+        assertTrue(world.isLureActive());
+        assertEquals(0.1, world.getLureRemainingS(), 1e-9);
+
+        world.onFrame(frameAt(PLAYER));
+        assertFalse(world.isLureActive());
+        assertEquals(0.0, world.getLureRemainingS(), 0.0);
+
+        double before = distance(PLAYER, ghost.getPosition());
+        world.onFrame(frameAt(PLAYER));
+        double after = distance(PLAYER, ghost.getPosition());
+        assertEquals(0.12, after - before, 0.01);
+    }
+
+    @Test
+    public void lureCanBeActivatedAgainAfterExpiry() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameWorld world = newWorld(config, new GameSession(config, clock, random),
+                random, () -> false);
+        assertTrue(world.spawnAdmin(destination(0.0, 40.0)));
+        assertTrue(world.activateLure());
+
+        for (int tick = 0; tick < 80; tick++) {
+            world.onFrame(frameAt(PLAYER));
+        }
+        assertFalse(world.isLureActive());
+
+        assertTrue(world.activateLure());
+        assertTrue(world.isLureActive());
+        assertEquals(config.getLureDurationS(), world.getLureRemainingS(), 0.0);
+    }
+
+    @Test
+    public void lureTimerContinuesWhileGhostIsStunned() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = GameConfig.defaults();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameWorld world = newWorld(config, new GameSession(config, clock, random),
+                random, () -> false);
+        assertTrue(world.spawnAdmin(destination(0.0, 40.0)));
+        Ghost ghost = world.getGhost().get();
+        assertTrue(world.activateLure());
+        ghost.stun(10.0);
+
+        world.onFrame(frameAt(PLAYER));
+        assertTrue(ghost.isStunned());
+        assertTrue(world.isLureActive());
+        assertEquals(config.getLureDurationS() - 0.1,
+                world.getLureRemainingS(), 1e-9);
+
+        for (int tick = 0; tick < 79; tick++) {
+            world.onFrame(frameAt(PLAYER));
+        }
+        assertFalse(world.isLureActive());
+        assertEquals(0.0, world.getLureRemainingS(), 0.0);
+        assertTrue(ghost.isStunned());
+    }
+
+    @Test
+    public void lureIsClearedWhenGhostIsCleared() {
+        FakeClock clock = new FakeClock();
+        GameConfig config = new GameConfig.Builder()
+                .setScreamerEnabled(false)
+                .build();
+        RandomSource random = new FixedRandomSource(0.0);
+        GameSession session = new GameSession(config, clock, random);
+        GameWorld world = newWorld(config, session, random, () -> false);
+        world.onFrame(frameAt(PLAYER));
+        assertTrue(world.activateLure());
+
+        world.onFrame(frameAt(destination(0.0, 14.0)));
+        assertEquals(GameState.CAPTURE, session.getState());
+        assertTrue(world.isLureActive());
+
+        assertTrue(world.completeCapture());
+
+        assertFalse(world.getGhost().isPresent());
+        assertFalse(world.isLureActive());
+        assertEquals(0.0, world.getLureRemainingS(), 0.0);
+    }
+
     private static LatLon destination(double bearingDeg, double distanceM) {
         return GeoMath.destination(PLAYER, bearingDeg, distanceM, EARTH_RADIUS_M);
     }

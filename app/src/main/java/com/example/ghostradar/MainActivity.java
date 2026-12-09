@@ -43,6 +43,8 @@ import com.example.ghostradar.ui.CameraFilterStyle;
 import com.example.ghostradar.ui.CameraGlitchController;
 import com.example.ghostradar.ui.CaptureCombatController;
 import com.example.ghostradar.ui.CaptureView;
+import com.example.ghostradar.ui.FeedbackEvent;
+import com.example.ghostradar.ui.GameFeedback;
 import com.example.ghostradar.ui.GlitchOverlayView;
 import com.example.ghostradar.ui.HudClockFormatter;
 import com.example.ghostradar.ui.HudStyle;
@@ -102,6 +104,7 @@ public class MainActivity extends AppCompatActivity {
             }
             if (previous == GameState.EXPLORATION && current == GameState.TRACKING) {
                 triggerSpawnGlitch();
+                playFeedback(FeedbackEvent.SPAWN);
             }
             if (previous != GameState.CAPTURE && current == GameState.CAPTURE) {
                 triggerCaptureGlitch();
@@ -113,6 +116,7 @@ public class MainActivity extends AppCompatActivity {
     private SensorFrame latestFrame = SensorFrame.EMPTY;
     private GameConfig gameConfig;
     private GameLoop gameLoop;
+    private GameFeedback gameFeedback;
     private PreviewView cameraPreviewView;
     private View cameraFilterOverlay;
     private GlitchOverlayView glitchOverlayView;
@@ -144,6 +148,7 @@ public class MainActivity extends AppCompatActivity {
     private OnBackPressedCallback mapBackCallback;
     private GameWorld mappedWorld;
     private TextView mineAlertBanner;
+    private boolean mineStunActive;
 
     private final Handler hudHandler = new Handler(Looper.getMainLooper());
     private final Runnable recBlinkTick = new Runnable() {
@@ -181,6 +186,7 @@ public class MainActivity extends AppCompatActivity {
         recBlinkController = new RecBlinkController(HudStyle.REC_BLINK_HALF_PERIOD_MS);
         setupHudStyle();
         gameConfig = GameConfig.defaults();
+        gameFeedback = new GameFeedback(this, gameConfig);
         setupNoiseGauge();
         applyCameraFilter();
         CameraGlitchController glitchController = new CameraGlitchController(
@@ -417,14 +423,19 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void updateMineAlert() {
-        if (mineAlertBanner == null) {
-            return;
-        }
         GameWorld world = gameLoop == null ? null : gameLoop.getWorld();
         Optional<EctoplasmMine.ActiveStun> stun = world == null
                 ? Optional.empty()
                 : world.getActiveStun();
-        if (!stun.isPresent()) {
+        boolean active = stun.isPresent();
+        if (active && !mineStunActive) {
+            playFeedback(FeedbackEvent.MINE_STUN);
+        }
+        mineStunActive = active;
+        if (mineAlertBanner == null) {
+            return;
+        }
+        if (!active) {
             mineAlertBanner.setVisibility(View.GONE);
             return;
         }
@@ -522,6 +533,9 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
         }
+        playFeedback(success
+                ? FeedbackEvent.CAPTURE_SUCCESS
+                : FeedbackEvent.CAPTURE_FAILURE);
         stopCaptureOverlay();
     }
 
@@ -646,6 +660,9 @@ public class MainActivity extends AppCompatActivity {
         if (screamerFeedback != null) {
             screamerFeedback.stop();
         }
+        if (gameFeedback != null) {
+            gameFeedback.stop();
+        }
         setCaptureBeamActive(false);
         if (captureView != null) {
             captureView.stop();
@@ -661,6 +678,9 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         if (screamerFeedback != null) {
             screamerFeedback.release();
+        }
+        if (gameFeedback != null) {
+            gameFeedback.release();
         }
         if (captureView != null) {
             captureView.stop();
@@ -692,6 +712,12 @@ public class MainActivity extends AppCompatActivity {
 
     public GameLoop getGameLoop() {
         return gameLoop;
+    }
+
+    private void playFeedback(FeedbackEvent event) {
+        if (gameFeedback != null) {
+            gameFeedback.play(event);
+        }
     }
 
     /** Hook public appelé lors de l'apparition d'un fantôme. */

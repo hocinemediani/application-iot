@@ -69,6 +69,36 @@ public class MapTransformTest {
     }
 
     @Test
+    public void screenCoordinatesConvertBackToEnu() {
+        PlayArea area = rectangle(200.0, 100.0);
+        MapTransform transform = MapTransform.fit(new MapProjection(area), area,
+                VIEW_SIZE_PX, VIEW_SIZE_PX, PADDING_PX);
+
+        assertEquals(-100.0, transform.fromScreenX(20.0f), 0.0001);
+        assertEquals(100.0, transform.fromScreenX(380.0f), 0.0001);
+        assertEquals(-50.0, transform.fromScreenY(290.0f), 0.0001);
+        assertEquals(50.0, transform.fromScreenY(110.0f), 0.0001);
+        assertThrows(IllegalArgumentException.class,
+                () -> transform.fromScreenX(Float.NaN));
+        assertThrows(IllegalArgumentException.class,
+                () -> transform.fromScreenY(Float.POSITIVE_INFINITY));
+    }
+
+    @Test
+    public void fitsPreviewPointsIncludingSinglePoint() {
+        LatLon center = new LatLon(0.0, 0.0);
+        MapProjection projection = new MapProjection(
+                Collections.singletonList(center), EARTH_RADIUS_M);
+        MapTransform transform = MapTransform.fit(projection,
+                Collections.singletonList(center),
+                VIEW_SIZE_PX, VIEW_SIZE_PX, PADDING_PX);
+
+        MapProjection.MapPoint point = projection.project(center);
+        assertEquals(VIEW_SIZE_PX / 2f, transform.toScreenX(point.getXM()), 0.0001f);
+        assertEquals(VIEW_SIZE_PX / 2f, transform.toScreenY(point.getYM()), 0.0001f);
+    }
+
+    @Test
     public void rejectsNullAndInvalidViewport() {
         PlayArea area = rectangle(200.0, 100.0);
         MapProjection projection = new MapProjection(area);

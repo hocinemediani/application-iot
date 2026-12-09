@@ -9,6 +9,7 @@ import com.example.ghostradar.domain.geo.HauntedZone;
 import com.example.ghostradar.domain.geo.LatLon;
 import com.example.ghostradar.domain.geo.PlayArea;
 import com.example.ghostradar.domain.item.EctoplasmMine;
+import com.example.ghostradar.domain.item.Lure;
 import com.example.ghostradar.domain.sensors.SensorFrame;
 
 import java.util.ArrayList;
@@ -29,9 +30,17 @@ import java.util.function.BooleanSupplier;
  *       zone hantée contenant le joueur, avec la probabilité par seconde de
  *       {@link GameConfig} ;</li>
  *   <li>en {@link GameState#TRACKING}, déplace le fantôme via
- *       {@link GhostMovement} puis déclenche la capture dès que la distance
- *       passe sous {@code CAPTURE_DISTANCE_M}.</li>
+ *       {@link GhostMovement} (appât actif prioritaire sur la fuite et le
+ *       bruit) puis déclenche la capture dès que la distance passe sous
+ *       {@code CAPTURE_DISTANCE_M}.</li>
  * </ol>
+ *
+ * <p>Chaque activation d'appât réussie crée une nouvelle instance
+ * {@link Lure} (one-shot). Son timer avance à chaque tick non pausé, y compris
+ * pendant un stun ou les phases {@link GameState#SCREAMER} /
+ * {@link GameState#CAPTURE} ; l'effet de déplacement reste appliqué en
+ * {@code TRACKING} et est neutralisé par le gel du fantôme. L'appât est
+ * abandonné avec le fantôme.</p>
  *
  * <p>Le pas de simulation est fixe ({@code TICK_MS}, 100 ms par défaut) :
  * il ne dépend pas de la régularité des frames et reste déterministe en
@@ -73,6 +82,7 @@ public final class GameWorld {
 
     private Ghost ghost;
     private boolean encounterTriggered;
+    private Lure lure;
 
     /**
      * Construit le monde avec le budget de spawn par défaut.
@@ -183,6 +193,7 @@ public final class GameWorld {
             updateTracking(playerPosition);
         }
         // SCREAMER, CAPTURE et RECOMPENSE : le fantôme reste figé.
+        advanceLure();
     }
 
     /**
@@ -328,6 +339,49 @@ public final class GameWorld {
     }
 
     /**
+     * Active un appât sur le fantôme actif.
+     *
+     * <p>La phase {@link GameState#CAPTURE} interdit les gadgets via
+     * {@link CaptureRules#canUseGadget}, et {@link Lure#activate(Ghost)} refuse
+     * un fantôme stunné. Une activation est également refusée tant qu'un appât
+     * est déjà actif : l'appelant ne doit pas consommer une unité d'inventaire
+     * dans ce cas. Chaque activation réussie crée une nouvelle instance
+     * {@link Lure} (one-shot) ; la consommation d'inventaire reste à la charge
+     * de l'appelant, comme pour les mines.</p>
+     *
+     * @return {@code true} si l'appât démarre
+     */
+    public boolean activateLure() {
+        if (!CaptureRules.canUseGadget(config, session.getState())) {
+            return false;
+        }
+        if (ghost == null || isLureActive()) {
+            return false;
+        }
+        Lure candidate = new Lure(config);
+        if (!candidate.activate(ghost)) {
+            return false;
+        }
+        lure = candidate;
+        return true;
+    }
+
+    /**
+     * @return {@code true} si un appât attire actuellement le fantôme
+     */
+    public boolean isLureActive() {
+        return lure != null && lure.isActive();
+    }
+
+    /**
+     * @return temps restant de l'appât actif en secondes, ou {@code 0.0} sans
+     *         appât actif
+     */
+    public double getLureRemainingS() {
+        return lure == null ? 0.0 : lure.getRemainingS();
+    }
+
+    /**
      * Termine la capture avec succès et retire le fantôme.
      *
      * @return {@code false} si la session n'est pas en {@link GameState#CAPTURE}
@@ -393,7 +447,7 @@ public final class GameWorld {
         boolean effectiveNoiseAlert = CaptureRules.isNoiseAlertEffective(
                 config, session.getState(), noiseAlert.getAsBoolean());
         movement.update(ghost, playerPosition, tickSeconds,
-                effectiveNoiseAlert, false);
+                effectiveNoiseAlert, isLureActive());
         // Les mines testent la position atteinte à ce tick ; un stun éventuel
         // n'empêche pas la capture, évaluée juste après.
         mines.update(ghost);
@@ -406,8 +460,19 @@ public final class GameWorld {
         }
     }
 
+    private void advanceLure() {
+        if (lure == null) {
+            return;
+        }
+        lure.update(tickSeconds);
+        if (!lure.isActive()) {
+            lure = null;
+        }
+    }
+
     private void clearGhost() {
         ghost = null;
         encounterTriggered = false;
+        lure = null;
     }
 }
